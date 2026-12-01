@@ -74,7 +74,13 @@ melin-wire-protocol = { path = "crates/core/wire-protocol", version = "0.22.0" }
 base64 = "0.22"
 blake3 = "1"
 clap = { version = "4", features = ["derive"] }
-ed25519-dalek = { version = "2", features = ["rand_core"] }
+# 3.x for curve25519-dalek 5.1, the first release patched for RUSTSEC-2026-0620
+# (wrong scalar multiplication on the AVX-512 backend). 2.x is held to
+# curve25519-dalek 4, which has no patched release. 5.0.0 is the worst of
+# both: it selects AVX-512 under `target-cpu=native` on an IFMA host, the
+# release profile's configuration on Zen 4/5, so the lockfile must stay on
+# 5.1 or later; the `advisories` check fails if it does not.
+ed25519-dalek = "3"
 libc = "0.2"
 rand = "0.10"
 tracing = "0.1"

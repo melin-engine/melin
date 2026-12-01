@@ -128,6 +128,14 @@ Anything source-breaking is called out under **Removed** or **Changed**.
 
 ### Changed
 
+- **`melin-client` re-exports `SigningKey` and `VerifyingKey` from
+  ed25519-dalek 3** (was 2), for RUSTSEC-2026-0620 (see **Security**).
+  Code that passes keys built from its own ed25519-dalek 2 dependency
+  must move to 3. Keys and signatures are unchanged on the wire, so
+  clients and nodes on either side of the upgrade still authenticate
+  each other. The `rand_core` feature is no longer enabled: nothing
+  here generates keys, and code that does turns it on in its own
+  dependency.
 - **A replica whose output differs from its primary's stops the whole
   cluster**, whatever build each node runs: it stops, tells its primary,
   which stops and tells its other replicas, and every node leaves a
@@ -562,6 +570,14 @@ Anything source-breaking is called out under **Removed** or **Changed**.
 - **A DPDK node built with `pipeline-stats` now reports the response
   stage's utilization at shutdown**, as a kernel TCP node always has. It
   printed the other stages' and left the response stage out.
+
+### Security
+
+- **RUSTSEC-2026-0620** (curve25519-dalek: wrong scalar multiplication
+  on the AVX-512 backend): curve25519-dalek moves from 4.1.3 to 5.1.0,
+  the first patched release, through ed25519-dalek 3. Stable-toolchain
+  builds of earlier releases were not exposed: 4.1.3 selects the
+  AVX-512 backend only on nightly.
 
 ## [0.22.0] - 2026-10-21
 
