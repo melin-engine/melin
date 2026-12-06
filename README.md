@@ -4,11 +4,9 @@
 [![docs.rs](https://img.shields.io/docsrs/melin-app)](https://docs.rs/melin-app)
 [![CI](https://img.shields.io/github/actions/workflow/status/melin-engine/melin/pre-merge.yml?label=CI)](https://github.com/melin-engine/melin/actions/workflows/pre-merge.yml)
 [![MSRV](https://img.shields.io/crates/msrv/melin-app)](Cargo.toml)
-[![License: BUSL-1.1](https://img.shields.io/badge/license-BUSL--1.1-blue)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 Melin is a low-latency durable replication layer for state machines. It acts as the runtime under a matching engine, a ledger, or any system that records every event and must replay identically while keeping tail latency inside a budget measured in microseconds. Built in Rust on an [LMAX](https://martinfowler.com/articles/lmax.html)-inspired architecture: lock-free disruptor rings, io_uring I/O with optional DPDK kernel bypass, and mechanical sympathy throughout.
-
-**Design partners wanted.** We are looking for one or two design partners willing to run Melin in a non-critical capacity (internal crossing, a new instrument, a parallel run alongside an existing engine) in exchange for direct engineering support and influence over the roadmap. Get in touch: [contact@melin-engine.com](mailto:contact@melin-engine.com).
 
 ## Features
 
@@ -104,12 +102,10 @@ The Melin Exchange Core is the reference application built on this sequencer, di
 
 ## Contributing
 
-Bug fixes and correctness improvements are welcome. Feature PRs will likely be closed: the roadmap is driven by the needs of the product and its design partners.
+Bug fixes and correctness improvements are welcome. Feature PRs will likely be closed: the roadmap is driven by the needs of the product.
 
-Submitting a pull request means agreeing to the terms of the [Contributor License Agreement](CLA.md).
+A contribution submitted for inclusion is licensed under the Apache License, Version 2.0, as its section 5 sets out, with no further terms.
 
 ## License
 
-Licensed under the [Business Source License 1.1](LICENSE). Production use requires a commercial license from P.L.S.C. Contact [contact@melin-engine.com](mailto:contact@melin-engine.com).
-
-Each version of the Licensed Work converts to Apache License, Version 2.0 on the fourth anniversary of its first public distribution.
+Licensed under the [Apache License, Version 2.0](LICENSE).

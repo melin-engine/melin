@@ -26,19 +26,13 @@ rust-version = "1.91"
 # makes cargo warn ("only one of `license` or `license-file` is necessary")
 # on every invocation, for every member.
 #
-# Dropping it means cargo no longer copies the root LICENSE into each
-# published crate, so every member carries its own copy instead — cargo
-# includes files under a package root automatically. BSL requires the
-# licence to be displayed on each copy of the Licensed Work, so a published
-# crate without the text (and without its Licensor / Change Date block)
-# would not satisfy our own terms.
-#
-# Those copies must stay identical to the root LICENSE. Stamping the Change
-# Date means rewriting every one of them; that belongs in the release
-# tooling, not in a manual edit. The examples under `crates/examples` are
-# the exception: they override this with Apache-2.0 (see their manifests)
-# and carry that text instead, so the tooling skips them.
-license = "BUSL-1.1"
+# Without it cargo does not copy the root LICENSE into a published crate,
+# and Apache-2.0 §4(a) requires the licence text to go with every copy. So
+# each member's LICENSE is a symlink to the root one: `cargo package`
+# follows the link and packs the file's contents, and a link cannot drift
+# from the root the way a copy can. `scripts/release.sh` refuses to
+# release a publishable crate whose LICENSE does not resolve to the root.
+license = "Apache-2.0"
 repository = "https://github.com/melin-engine/melin"
 homepage = "https://github.com/melin-engine/melin"
 authors = ["P.L.S.C."]

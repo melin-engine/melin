@@ -51,6 +51,10 @@ yanked = "deny"
 # OR expression (blake3, r-efi) and cargo-deny picks a licence that is
 # allowed, so omitting LGPL/GPL/MPL costs nothing today and catches a
 # genuinely copyleft-only dependency the day one appears.
+#
+# Source-available licences such as BUSL-1.1 are absent too: a dependency
+# under one needs its vendor's commercial licence before Melin can be used
+# in production, and must fail the check rather than be found by a user.
 allow = [
     "0BSD",
     "Apache-2.0",
@@ -68,39 +72,10 @@ allow = [
 ]
 confidence-threshold = 0.8
 
-# BUSL-1.1 is deliberately NOT in `allow` above. It is our licence, and it
-# must stay a per-crate exception: a third-party BSL dependency would need
-# a commercial licence from its vendor before Melin could ship, so it has
-# to fail the build rather than pass because we happen to use BSL too.
-#
-# Listing every member by name is the point — a new workspace crate fails
-# this check until it is added here, which is a cheap reminder that a new
-# published crate is a licensing decision. The examples are absent because
-# they are Apache-2.0, which the allow list above covers: they exist to be
-# copied into an application, and the runtime's licence must not travel
-# with the copied lines.
-exceptions = [
-    { allow = ["BUSL-1.1"], name = "melin-app" },
-    { allow = ["BUSL-1.1"], name = "melin-dpdk" },
-    { allow = ["BUSL-1.1"], name = "melin-journal" },
-    { allow = ["BUSL-1.1"], name = "melin-pipeline" },
-    { allow = ["BUSL-1.1"], name = "melin-raft" },
-    { allow = ["BUSL-1.1"], name = "melin-server-runtime" },
-    # Unpublished tooling under crates/tools, listed for the same reason as
-    # melin-test-node below: the check covers every member.
-    { allow = ["BUSL-1.1"], name = "melin-bench" },
-    { allow = ["BUSL-1.1"], name = "melin-shm-proxy" },
-    # Unpublished test support (a dev-dependency only), listed because the
-    # check covers every member, not only the published ones.
-    { allow = ["BUSL-1.1"], name = "melin-test-node" },
-    { allow = ["BUSL-1.1"], name = "melin-transport-core" },
-    { allow = ["BUSL-1.1"], name = "melin-wire-protocol" },
-]
-
 [licenses.private]
-# The workspace members declare `license = "BUSL-1.1"` alongside
-# `license-file`, so they are identified like any other crate and this is
-# left off rather than blanket-ignoring our own code.
+# The workspace members declare an SPDX `license` (Apache-2.0), so they are
+# checked against the allow list like any other crate, and this is left
+# off rather than blanket-ignoring our own code.
 ignore = false
 
 [bans]

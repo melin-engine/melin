@@ -136,15 +136,14 @@
 //! so a match on [`Error`] compiles the same whichever crate in a build
 //! turns the feature on. A dial that fails is [`Error::Connect`].
 //!
-//! Turning it on links `melin-dpdk`, which is BUSL-1.1, not Apache-2.0
-//! like this crate, into the binary; without it nothing of `melin-dpdk` is
-//! compiled. The build host needs libdpdk (found through `pkg-config`) and
-//! libclang, and the host it runs on a DPDK-capable port and hugepages. A
-//! client beside a node needs an EAL file prefix of its own, which the
-//! handle adds (`melin-client`) when the EAL arguments name none, and a
-//! client on a fabric that assigns MACs (an AWS ENI) must be given the
-//! server's MAC; `NicConfig`'s fields say why. A DPDK client thread spins
-//! at full load, so pin it to a core of its own.
+//! Turning it on links `melin-dpdk` into the binary; without it nothing of
+//! `melin-dpdk` is compiled. The build host needs libdpdk (found through
+//! `pkg-config`) and libclang, and the host it runs on a DPDK-capable port
+//! and hugepages. A client beside a node needs an EAL file prefix of its
+//! own, which the handle adds (`melin-client`) when the EAL arguments name
+//! none, and a client on a fabric that assigns MACs (an AWS ENI) must be
+//! given the server's MAC; `NicConfig`'s fields say why. A DPDK client
+//! thread spins at full load, so pin it to a core of its own.
 //!
 //! ## Silence
 //!

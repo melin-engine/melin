@@ -1,7 +1,7 @@
 //! The polled connection over kernel bypass: `melin-dpdk`'s client NIC
 //! handle as a [`ByteStream`], and [`StreamConnection`]'s constructors on
-//! it. Compiled only with the `dpdk` feature, which links `melin-dpdk`
-//! (BUSL-1.1) and needs libdpdk on the build host.
+//! it. Compiled only with the `dpdk` feature, which links `melin-dpdk` and
+//! needs libdpdk on the build host.
 //!
 //! A NIC handle owns the socket set its streams live in, so a stream is
 //! not an owned value but a view ([`NicStream`]) the handle lends by

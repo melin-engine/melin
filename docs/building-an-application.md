@@ -539,7 +539,7 @@ Events the node journals on its own behalf, such as startup events, carry a `key
 
 ## The client side
 
-[`melin-client`](../crates/core/client) speaks the node's protocol: framing, the key handshake, the reply batch. A client of your application is that library plus your own request and response bytes. It is Apache-2.0, so it can be linked into your client binaries as it is.
+[`melin-client`](../crates/core/client) speaks the node's protocol: framing, the key handshake, the reply batch. A client of your application is that library plus your own request and response bytes.
 
 ```rust,no_run
 use counter_server::{GET_VALUE_REQUEST, KIND_RESP_ACK, increment_request};
@@ -577,7 +577,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ### Kernel bypass
 
-**The `dpdk` feature.** With the client library's `dpdk` feature, the polled connection runs on a DPDK port, over the node's own userspace TCP stack, with the same protocol code as the kernel path: a request is encoded straight into the stack's transmit buffer, and replies are split into frames in the buffer they are received into, with no staging copy. The feature is off by default, and turning it on has a licensing consequence: it links Melin's DPDK transport, which is BUSL-1.1, into your binary. Without it the client library is Apache-2.0 throughout and nothing of the DPDK transport is compiled; with it, that binary carries the runtime's licence.
+**The `dpdk` feature.** With the client library's `dpdk` feature, the polled connection runs on a DPDK port, over the node's own userspace TCP stack, with the same protocol code as the kernel path: a request is encoded straight into the stack's transmit buffer, and replies are split into frames in the buffer they are received into, with no staging copy. The feature is off by default because it links Melin's DPDK transport, which needs DPDK on the build host. Without it nothing of the DPDK transport is compiled.
 
 **What the host needs.** To build: libdpdk, found through `pkg-config`, and libclang for the generated bindings, with the clang headers of the same LLVM release (on Debian and Ubuntu, `libclang-common-<N>-dev` comes with `libclang-<N>-dev`). On a host with several LLVM releases installed, the build uses the newest libclang it finds, or the one in the directory `LIBCLANG_PATH` names, and only that release's headers, whichever `clang` comes first in `PATH`; if they are missing, the build warns, naming the libclang and the header directories it passed over, and then tries libclang's own default. To run: a DPDK-capable port (or a DPDK virtual device), hugepages, and the same DPDK settings a node takes, with the same meaning: the EAL arguments, the ports (two for an LACP bond, the first transmitting), the client's address and prefix length, the gateway, the peer IP of a port shared with the kernel, the gateway's MAC in that mode, the server's MAC, the MTU and the VLAN. A process brings DPDK up once and cannot bring it up again after shutting it down, so a client that reconnects keeps its NIC up and dials again on it.
 
