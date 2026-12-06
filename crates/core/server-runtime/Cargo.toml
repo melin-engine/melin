@@ -5,7 +5,6 @@ edition = "2024"
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 authors.workspace = true
 description = "Application-agnostic server runtime with accept loop, journaling, replication, and optional DPDK transport"
 
@@ -33,7 +32,7 @@ io-uring = []
 ## dependent's build never sees it) then run on the network
 ## `scripts/dpdk/netns-runner.sh` builds, and must be run under it (see
 ## `docs/internal/dpdk-testing.md`).
-dpdk = ["melin-dpdk/dpdk-sys", "melin-test-node/dpdk"]
+dpdk = ["dep:rand", "melin-dpdk/dpdk-sys", "melin-test-node/dpdk"]
 pipeline-stats = ["melin-transport-core/pipeline-stats"]
 ## Tamper-evident BLAKE3 journal chain and the cross-node divergence
 ## checks built on it (handshake, rotation boundary, periodic ChainCheck).
@@ -60,7 +59,6 @@ melin-journal = { workspace = true }
 melin-wire-protocol = { workspace = true }
 melin-transport-core = { workspace = true }
 melin-raft = { workspace = true }
-blake3 = "1"
 base64 = { workspace = true }
 clap = { workspace = true }
 crc32c = "0.6"
@@ -68,10 +66,11 @@ ed25519-dalek = { workspace = true }
 getrandom = "0.4"
 io-uring = "0.7"
 libc = { workspace = true }
-rand = { workspace = true }
+# The DPDK transport's auth nonces, from a user-space CSPRNG so its poll
+# thread makes no syscall per nonce; the kernel paths call getrandom.
+rand = { workspace = true, optional = true }
 rustc-hash = "2"
 tracing = { workspace = true }
-zerocopy = { version = "0.8", features = ["derive"] }
 # In every build, not only with `dpdk`: `ServerConfig` flattens the
 # `--dpdk-*` flags from it (`clap`), and the node's command line is the
 # same whichever transport it was built with. Without `dpdk-sys` the

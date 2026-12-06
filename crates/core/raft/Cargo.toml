@@ -5,7 +5,6 @@ edition = "2024"
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 authors.workspace = true
 description = "Control-plane consensus: leader election, membership, and fencing epochs on openraft"
 

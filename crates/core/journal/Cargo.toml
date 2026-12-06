@@ -5,7 +5,6 @@ edition = "2024"
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 authors.workspace = true
 description = "Durable write-ahead journal with CRC32C checksums, BLAKE3 hash chain, and snapshot framing"
 

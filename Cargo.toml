@@ -34,7 +34,8 @@ rust-version = "1.91"
 # release a publishable crate whose LICENSE does not resolve to the root.
 license = "Apache-2.0"
 repository = "https://github.com/melin-engine/melin"
-homepage = "https://github.com/melin-engine/melin"
+# No `homepage`: it would be the repository again, which cargo flags as
+# redundant (`cargo::redundant_homepage`). crates.io links the repository.
 authors = ["P.L.S.C."]
 
 [workspace.dependencies]
@@ -77,6 +78,33 @@ clap = { version = "4", features = ["derive"] }
 ed25519-dalek = "3"
 libc = "0.2"
 rand = "0.10"
+# Userspace TCP/IP stack for `melin-dpdk`, the only user. Declared here
+# rather than in that crate so its dependency (behind `dpdk-sys`) and its
+# dev-dependency (the stack logic its tests run without libdpdk) share one
+# feature list. `std` feature needed for smoltcp to link against system
+# time; `medium-ethernet` for Ethernet frame processing; `proto-ipv4` +
+# `socket-tcp` for TCP/IPv4.
+#
+# `fastcp` is our smoltcp fork, now published to crates.io: 0.13.1 is the
+# release of the branch `melin-dpdk` used to track, so it carries the
+# zero-copy RX window bound, the descriptor-capacity ordering fix and
+# `Interface::forget_tcp_socket`. Back on the registry the workspace's
+# source policy (`deny.toml`: no git dependencies) holds again. 0.13.2 is
+# required: it caps the zero-window probe interval at the keep-alive
+# interval, without which a replication peer that is alive but has stopped
+# reading is reset by its liveness deadline (`peer_liveness`).
+smoltcp = { package = "fastcp", version = "0.13.2", default-features = false, features = [
+    "std",
+    "medium-ethernet",
+    "proto-ipv4",
+    "socket-tcp",
+    "socket-tcp-zero-copy-rx",
+    "log",
+    # 8 entries by default; a missing neighbour silences the socket for the
+    # discovery timeout, so a deployment whose peers span more hosts than that
+    # stalls for seconds at a time.
+    "iface-neighbor-cache-count-64",
+] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
 # XXH3-128 for the output digest. Only the 128-bit hash: the default
