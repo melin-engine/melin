@@ -128,6 +128,14 @@ Anything source-breaking is called out under **Removed** or **Changed**.
 
 ### Changed
 
+- **Melin is Apache-2.0** (was BUSL-1.1), every crate in the workspace.
+  Everything published under BUSL-1.1 before, releases up to and
+  including 0.22.0 and the repository's earlier commits alike, is licensed
+  under Apache-2.0 as well, without waiting for its Change Date. No
+  commercial licence is needed for production use of any version.
+  `melin-client`'s `dpdk` feature no longer brings in a different
+  licence. Contributions are accepted under Apache-2.0 too, and no longer
+  need a Contributor License Agreement.
 - **`melin-client` re-exports `SigningKey` and `VerifyingKey` from
   ed25519-dalek 3** (was 2), for RUSTSEC-2026-0620 (see **Security**).
   Code that passes keys built from its own ed25519-dalek 2 dependency

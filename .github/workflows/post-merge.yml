@@ -31,11 +31,9 @@ on:
     paths-ignore:
       - "docs/**"
       - "README.md"
-      - "CLA.md"
       - "CLAUDE.md"
       - ".githooks/**"
       - ".gitignore"
-      - "signatures/**"
   workflow_dispatch:
 
 concurrency:

@@ -32,11 +32,9 @@ on:
     paths-ignore:
       - "docs/**"
       - "README.md"
-      - "CLA.md"
       - "CLAUDE.md"
       - ".githooks/**"
       - ".gitignore"
-      - "signatures/**"
   workflow_dispatch:
 
 # A new push to the same branch makes the in-flight run irrelevant.

@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Cut a release: bump the workspace version, stamp the BSL Change Date into
-# every LICENSE copy, commit on a release branch, tag, push, and publish.
+# Cut a release: bump the workspace version, commit on a release branch, tag,
+# push, and publish.
 #
 # Usage:
 #   scripts/release.sh 0.14.0                    # rehearsal (see below)
 #   scripts/release.sh 0.14.0 --execute          # for real: pushes and publishes
 #   scripts/release.sh 0.13.1 --from release/0.13.x   # patch a maintenance line
-#   scripts/release.sh 0.14.0 --change-date 2030-01-01
 #   scripts/release.sh 0.14.0 --execute --yes    # skip the confirmation prompt
 #   scripts/release.sh 0.14.0 --keep             # rehearsal, keep what it built
 #
@@ -40,12 +39,10 @@ NEW_VERSION=""
 EXECUTE=0
 KEEP=0
 ASSUME_YES=0
-CHANGE_DATE=""
 FROM_BRANCH="main"
 
 usage() {
-    echo "usage: scripts/release.sh <version> [--execute] [--from BRANCH]" >&2
-    echo "                          [--change-date YYYY-MM-DD] [--yes] [--keep]" >&2
+    echo "usage: scripts/release.sh <version> [--execute] [--from BRANCH] [--yes] [--keep]" >&2
     exit 2
 }
 
@@ -55,7 +52,6 @@ while [[ $# -gt 0 ]]; do
         --keep) KEEP=1; shift ;;
         --yes|-y) ASSUME_YES=1; shift ;;
         --from) FROM_BRANCH="${2:-}"; [[ -n "$FROM_BRANCH" ]] || usage; shift 2 ;;
-        --change-date) CHANGE_DATE="${2:-}"; [[ -n "$CHANGE_DATE" ]] || usage; shift 2 ;;
         -h|--help) usage ;;
         -*) echo "error: unknown option '$1'" >&2; usage ;;
         *)
@@ -77,22 +73,6 @@ fi
 BRANCH="release/v$NEW_VERSION"
 TAG="v$NEW_VERSION"
 
-# The BSL Change Date. Default is four years out, which is what the licence
-# text falls back to anyway ("the fourth anniversary of the first publicly
-# available distribution") — so the default changes nothing legally and only
-# removes the placeholder. Override to convert sooner; converting later than
-# the fallback is not possible.
-if [[ -z "$CHANGE_DATE" ]]; then
-    CHANGE_DATE=$(date -u -d "+4 years" +%F) || {
-        echo "error: GNU date required (for '-d +4 years'); pass --change-date instead" >&2
-        exit 1
-    }
-fi
-if [[ ! "$CHANGE_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
-    echo "error: --change-date must be YYYY-MM-DD, got '$CHANGE_DATE'" >&2
-    exit 1
-fi
-
 # --- Failure guidance --------------------------------------------------------
 
 # Tracked so the exit trap can say what actually happened. A release that dies
@@ -108,7 +88,7 @@ ORIGINAL_BRANCH=""
 cleanup_hint() {
     echo "    Undo the local work with:"
     (( DID_TAG )) && echo "      git tag -d $TAG"
-    # Before the commit, the bump and the stamped licences are staged but
+    # Before the commit, the bump and the promoted changelog are staged but
     # uncommitted edits (the hook runs after `git add`, so a gate failure
     # leaves them in the index, where `git checkout -- .` would not touch
     # them); a plain checkout would carry them back onto the original branch.
@@ -284,53 +264,40 @@ if ! sed -n '/^## \[Unreleased\]$/,/^## \[/p' CHANGELOG.md | grep '^### ' >/dev/
     exit 1
 fi
 
-# The files the Change Date is stamped into: the root LICENSE and each BSL
-# crate's copy of it. Gathered and checked here rather than at the stamping
-# step, so a copy that has drifted stops the release before the branch and
-# the edits exist, rather than leaving them behind to undo. The usual cause
-# is a crate branched before one release and merged after it, which still
-# carries the Change Date of the release before.
-step "Checking the LICENSE copies match the root"
+# Apache-2.0 §4(a) requires the licence text to go with every copy, so every
+# publishable crate ships one: its LICENSE is a symlink to the root's, which
+# `cargo package` follows (see the note on `license` in the root manifest).
+# Checked here, before the branch exists, so a crate with no LICENSE, or with
+# a copy that could drift from the root, stops the release instead of being
+# published without the text. An unpublished crate never leaves the
+# repository and is not checked.
+step "Checking every published crate's LICENSE is the root one"
 
 # `mapfile` from a process substitution cannot fail the script under `set -e`,
-# so an empty result is checked for explicitly below — silently falling back to
-# stamping the root LICENSE alone would ship crates carrying a stale date.
-# `.publish` is absent (null) on a publishable crate and `[]` on one marked
-# `publish = false`, so the comparison sorts them without a special case.
+# so an empty result is checked for explicitly below: no publishable member at
+# all means the query broke, not that there is nothing to check. `.publish` is
+# absent (null) on a publishable crate and `[]` on one marked `publish = false`.
 mapfile -t CRATE_DIRS < <(
     cargo metadata --no-deps --format-version 1 | jq -r '
         .workspace_root as $root
         | .packages[]
-        | select(.license == "BUSL-1.1")
-        | [(.publish != []),
-           (.manifest_path | ltrimstr($root + "/") | rtrimstr("/Cargo.toml"))]
-        | @tsv'
+        | select(.publish != [])
+        | .manifest_path | ltrimstr($root + "/") | rtrimstr("/Cargo.toml")'
 )
 
 if (( ${#CRATE_DIRS[@]} == 0 )); then
-    echo "error: cargo metadata listed no BUSL-1.1 workspace members" >&2
+    echo "error: cargo metadata listed no publishable workspace members" >&2
     exit 1
 fi
 
-# A copy that differs from the root is refused rather than overwritten, so the
-# difference is inspected rather than erased. An unpublished crate may go
-# without a copy, since it never leaves the repository; one that has a copy is
-# still checked, because it is stamped along with the rest. Every problem is
-# reported before failing, so they are fixed in one pass rather than one per run.
-ROOT_SUM=$(sha256sum LICENSE | cut -d' ' -f1)
-LICENSES=(LICENSE)
+# Every problem is reported before failing, so they are fixed in one pass
+# rather than one per run. A copy of the text is refused as well as a missing
+# file: identical today, it is the one that goes stale when the root changes.
+ROOT_LICENSE=$(realpath LICENSE)
 LICENSE_ERRORS=0
-for entry in "${CRATE_DIRS[@]}"; do
-    publishable="${entry%%$'\t'*}"
-    dir="${entry#*$'\t'}"
-    if [[ -f "$dir/LICENSE" ]]; then
-        if [[ "$(sha256sum "$dir/LICENSE" | cut -d' ' -f1)" != "$ROOT_SUM" ]]; then
-            echo "error: $dir/LICENSE differs from the root LICENSE; copy the root over it ('cp LICENSE $dir/LICENSE') once the difference is confirmed to be only the Change Date" >&2
-            LICENSE_ERRORS=$(( LICENSE_ERRORS + 1 ))
-        fi
-        LICENSES+=("$dir/LICENSE")
-    elif [[ "$publishable" == "true" ]]; then
-        echo "error: $dir has no LICENSE; every published crate must carry a copy of the root one" >&2
+for dir in "${CRATE_DIRS[@]}"; do
+    if [[ ! -e "$dir/LICENSE" ]] || [[ "$(realpath "$dir/LICENSE")" != "$ROOT_LICENSE" ]]; then
+        echo "error: $dir/LICENSE is not a link to the root LICENSE; make it one with 'ln -srf LICENSE $dir/LICENSE'" >&2
         LICENSE_ERRORS=$(( LICENSE_ERRORS + 1 ))
     fi
 done
@@ -340,7 +307,6 @@ echo
 echo "    version:     $OLD_VERSION -> $NEW_VERSION"
 echo "    branch:      $BRANCH"
 echo "    tag:         $TAG"
-echo "    Change Date: $CHANGE_DATE"
 
 if (( EXECUTE )) && (( ! ASSUME_YES )); then
     if [[ ! -t 0 ]]; then
@@ -431,14 +397,14 @@ echo "    rewrote $(( WS_AFTER + DEP_AFTER )) version strings in Cargo.toml"
 # What accumulated under `## [Unreleased]` becomes this version's entry, and a
 # fresh empty `## [Unreleased]` takes its place. Done here rather than by hand
 # beforehand because it belongs in the release commit, next to the version bump
-# and the Change Date — and because a script that refuses to run on a dirty
-# tree cannot ask you to edit a tracked file first.
+# — and because a script that refuses to run on a dirty tree cannot ask you to
+# edit a tracked file first.
 step "Promoting the changelog's Unreleased section"
 
 RELEASE_DATE=$(date -u +%F)
 
 # Renaming and inserting are one substitution: the old heading becomes the new
-# pair. GNU sed only, for `\n` in the replacement — as with `date -d` above.
+# pair. GNU sed only, for `\n` in the replacement.
 sed -i "s|^## \[Unreleased\]\$|## [Unreleased]\n\n## [$NEW_VERSION] - $RELEASE_DATE|" CHANGELOG.md
 
 # Keep a Changelog defines its versions as link references at the foot of the
@@ -470,54 +436,17 @@ step "Refreshing Cargo.lock"
 cargo update --quiet --workspace
 cargo metadata --locked --format-version 1 >/dev/null
 
-# --- BSL Change Date ---------------------------------------------------------
-
-# The root LICENSE and one byte-identical copy per BSL crate — cargo packages
-# files under a package root automatically, and BSL requires the licence on
-# every copy of the Licensed Work, so a published crate without its own copy
-# would not satisfy our own terms. They are stamped by rewriting the root and
-# copying it out, which makes them identical by construction rather than by
-# separate edits that have to agree. Crates under another licence (the
-# examples, Apache-2.0) carry that licence's text instead and are left alone;
-# the manifest's `license` field is what decides.
-step "Stamping the BSL Change Date"
-
-# `LICENSES` was gathered, and every copy in it checked against the root, with
-# the preconditions above.
-
-# Anchored to the start of the line so the two places the licence *prose*
-# mentions the Change Date are left alone.
-DATE_BEFORE=$(count '^Change Date:[[:space:]]' LICENSE)
-if (( DATE_BEFORE != 1 )); then
-    echo "error: expected exactly 1 'Change Date:' line in LICENSE, found $DATE_BEFORE" >&2
-    exit 1
-fi
-
-# The parameter block aligns its values at column 23; keep that.
-sed -i "s/^Change Date:[[:space:]].*\$/Change Date:          $CHANGE_DATE/" LICENSE
-
-if (( $(count "^Change Date:          $CHANGE_DATE\$" LICENSE) != 1 )); then
-    echo "error: Change Date was not stamped into LICENSE" >&2
-    exit 1
-fi
-
-for license in "${LICENSES[@]:1}"; do
-    cp LICENSE "$license"
-done
-echo "    stamped $CHANGE_DATE into ${#LICENSES[@]} LICENSE files"
-
 # --- Commit and tag ----------------------------------------------------------
 
 # No --no-verify: the pre-commit hook is the release gate. It runs fmt, clippy,
 # the off-by-default feature builds, and the suite, and a release is exactly
 # the commit that must not skip them.
 step "Committing"
-git add Cargo.toml Cargo.lock CHANGELOG.md "${LICENSES[@]}"
+git add Cargo.toml Cargo.lock CHANGELOG.md
 git commit -q -m "chore(release): v$NEW_VERSION
 
-Bump the workspace to $NEW_VERSION, promote the changelog's Unreleased
-section to $NEW_VERSION ($RELEASE_DATE), and set the BSL Change Date to
-$CHANGE_DATE across the root LICENSE and its per-crate copies."
+Bump the workspace to $NEW_VERSION and promote the changelog's Unreleased
+section to $NEW_VERSION ($RELEASE_DATE)."
 DID_COMMIT=1
 
 step "Tagging $TAG"
