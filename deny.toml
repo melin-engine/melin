@@ -19,6 +19,10 @@ targets = ["x86_64-unknown-linux-gnu"]
 all-features = true
 
 [advisories]
+# Every unmaintained crate in the graph, not only the workspace's direct
+# dependencies (cargo-deny's default since 0.22). An abandoned crate ships
+# in our binaries whoever pulled it in, and nobody will fix its next bug.
+unmaintained = "all"
 # Kept as short as possible. An entry here is a decision to ship a
 # known-vulnerable or unmaintained dependency, so the first move is always
 # a fix — a version bump, dropping a feature, or replacing the crate — and
