@@ -5,7 +5,6 @@ edition = "2024"
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 authors.workspace = true
 description = "Test support: start nodes on kernel TCP, or on DPDK under the netns runner, from one entry point."
 # Test support only, pulled in as a dev-dependency: never shipped, and

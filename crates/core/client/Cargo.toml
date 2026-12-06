@@ -5,7 +5,6 @@ edition = "2024"
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 authors.workspace = true
 description = "Client for a Melin node: framing, Ed25519 authentication, and the request/response batch protocol, blocking, polled or I/O-free"
 

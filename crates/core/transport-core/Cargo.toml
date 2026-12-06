@@ -5,7 +5,6 @@ edition = "2024"
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 authors.workspace = true
 description = "Event-sourced transport core with journaling, replication, and response gating"
 
@@ -47,7 +46,6 @@ test-utils = ["dep:tracing-subscriber"]
 [dependencies]
 crc32c = "0.6"
 hdrhistogram = { version = "7", optional = true }
-io-uring = "0.7"
 libc = { workspace = true }
 tracing = { workspace = true }
 # Only under `test-utils`, for `test_logs`.

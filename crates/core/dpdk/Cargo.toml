@@ -5,7 +5,6 @@ edition = "2024"
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 authors.workspace = true
 description = "DPDK kernel-bypass transport using userspace poll-mode drivers and smoltcp TCP/IP"
 
@@ -15,42 +14,32 @@ workspace = true
 [features]
 default = []
 # Enable when libdpdk is installed. Without this feature the crate
-# compiles as an empty shell — no bindgen, no C compilation, no linking.
-dpdk-sys = ["dep:libc", "dep:bindgen", "dep:clang-sys", "dep:pkg-config", "dep:cc"]
+# compiles as an empty shell — no bindgen, no C compilation, no linking,
+# and no TCP stack: what is left is plain configuration.
+dpdk-sys = [
+    "dep:libc",
+    "dep:bindgen",
+    "dep:clang-sys",
+    "dep:pkg-config",
+    "dep:cc",
+    "dep:smoltcp",
+    "dep:tracing",
+    "dep:rustc-hash",
+]
 # `DpdkArgs`: the `--dpdk-*` flags as a clap argument group, for a binary
 # to flatten into its command line. Needs no libdpdk; independent of
 # `dpdk-sys`, since a binary declares its flags in every build.
 clap = ["dep:clap"]
 
 [dependencies]
-# Userspace TCP/IP stack — replaces the kernel TCP stack when using DPDK.
-# `std` feature needed for smoltcp to link against system time; `medium-ethernet`
-# for Ethernet frame processing; `proto-ipv4` + `socket-tcp` for TCP/IPv4.
-#
-# `fastcp` is our smoltcp fork, now published to crates.io: 0.13.1 is the
-# release of the branch this crate used to track, so it carries the
-# zero-copy RX window bound, the descriptor-capacity ordering fix and
-# `Interface::forget_tcp_socket`. Back on the registry the workspace's
-# source policy (`deny.toml`: no git dependencies) holds again. 0.13.2 is
-# required: it caps the zero-window probe interval at the keep-alive
-# interval, without which a replication peer that is alive but has stopped
-# reading is reset by its liveness deadline (`peer_liveness`).
-smoltcp = { package = "fastcp", version = "0.13.2", default-features = false, features = [
-    "std",
-    "medium-ethernet",
-    "proto-ipv4",
-    "socket-tcp",
-    "socket-tcp-zero-copy-rx",
-    "log",
-    # 8 entries by default; a missing neighbour silences the socket for the
-    # discovery timeout, so a deployment whose peers span more hosts than that
-    # stalls for seconds at a time.
-    "iface-neighbor-cache-count-64",
-] }
-tracing = "0.1"
+# Userspace TCP/IP stack, which replaces the kernel's when using DPDK. Its
+# version and features are set in the workspace manifest, shared with the
+# dev-dependency below.
+smoltcp = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
 libc = { version = "0.2", optional = true }
 # FxHash: low-cost hasher for integer-keyed maps on the hot path.
-rustc-hash = "2"
+rustc-hash = { version = "2", optional = true }
 # The `clap` feature's flag declaration (`DpdkArgs`).
 clap = { workspace = true, optional = true }
 
@@ -71,3 +60,8 @@ cc = { version = "1", optional = true }
 # Directory trees for the build script's resource-directory search, whose
 # logic the unit tests take from `build/resource_dir.rs`.
 tempfile = "3"
+# The NIC-free TCP-stack logic (ARP, liveness, listen backlogs, the client
+# handle's streams) is compiled for the tests on every host, without
+# `dpdk-sys`, so the tests need the stack and its logging on their own.
+smoltcp = { workspace = true }
+tracing = { workspace = true }

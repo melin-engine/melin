@@ -136,6 +136,12 @@ Anything source-breaking is called out under **Removed** or **Changed**.
   `melin-client`'s `dpdk` feature no longer brings in a different
   licence. Contributions are accepted under Apache-2.0 too, and no longer
   need a Contributor License Agreement.
+- **Fewer dependencies.** `melin-dpdk` without `dpdk-sys` no longer pulls
+  in its TCP stack (`fastcp`), `tracing` or `rustc-hash`, and
+  `melin-server-runtime` without `dpdk` no longer pulls in `rand`; each
+  comes with the feature that uses it. Dependencies nothing used are
+  gone: `io-uring` from `melin-transport-core`, `blake3` and `zerocopy`
+  from `melin-server-runtime`.
 - **`melin-client` re-exports `SigningKey` and `VerifyingKey` from
   ed25519-dalek 3** (was 2), for RUSTSEC-2026-0620 (see **Security**).
   Code that passes keys built from its own ed25519-dalek 2 dependency

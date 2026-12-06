@@ -1130,7 +1130,6 @@ name = "melin-server-runtime"
 version = "0.22.0"
 dependencies = [
  "base64",
- "blake3",
  "clap",
  "crc32c",
  "ed25519-dalek",
@@ -1155,7 +1154,6 @@ dependencies = [
  "tempfile",
  "tracing",
  "tracing-subscriber",
- "zerocopy",
 ]
 
 [[package]]
@@ -1197,7 +1195,6 @@ dependencies = [
  "blake3",
  "crc32c",
  "hdrhistogram",
- "io-uring",
  "libc",
  "melin-app",
  "melin-journal",
