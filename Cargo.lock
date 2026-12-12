@@ -1150,6 +1150,7 @@ dependencies = [
  "proptest",
  "rand 0.10.3",
  "rustc-hash",
+ "rustix",
  "serial_test",
  "socket2",
  "tempfile",
