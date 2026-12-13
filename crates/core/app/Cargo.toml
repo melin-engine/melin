@@ -21,8 +21,8 @@ libc = { workspace = true }
 # Safe wrappers for the affinity syscalls (`CpuSet`, `sched_setaffinity`,
 # `sched_getaffinity`), so `affinity.rs` holds no `unsafe` for its mask
 # handling; the scheduling-policy syscalls rustix does not wrap stay on
-# libc. Version floor matches `melin-journal`'s pin (RUSTSEC-2026-0486).
-rustix = { version = "1.1.6", features = ["thread"] }
+# libc. The version floor lives in the workspace dependency.
+rustix = { workspace = true, features = ["thread"] }
 tracing = { workspace = true }
 
 [dev-dependencies]
