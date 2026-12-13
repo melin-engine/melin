@@ -183,9 +183,9 @@ fn count(mask: &CpuSet) -> usize {
     cpus_of(mask).count()
 }
 
-/// The calling thread's affinity mask. `None` is the calling thread's
-/// pid, as the `0` of the libc call was.
+/// The calling thread's affinity mask.
 fn current_mask() -> Result<CpuSet, String> {
+    // `None` names the calling thread, as the `0` of the libc call did.
     sched_getaffinity(None).map_err(|e| format!("sched_getaffinity failed: {e}"))
 }
 
