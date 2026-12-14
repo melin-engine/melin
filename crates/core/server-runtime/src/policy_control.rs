@@ -1189,12 +1189,11 @@ mod tests {
     /// posted.
     #[test]
     fn a_request_wakes_a_parked_producer() {
-        use std::os::fd::{AsRawFd, FromRawFd};
-        // SAFETY: a fresh nonblocking eventfd, owned at once.
-        let fd = unsafe { libc::eventfd(0, libc::EFD_NONBLOCK) };
-        assert!(fd >= 0);
-        // SAFETY: `fd` is fresh and owned by nothing else.
-        let fd = Arc::new(unsafe { OwnedFd::from_raw_fd(fd) });
+        use std::os::fd::AsRawFd;
+        let fd = Arc::new(
+            rustix::event::eventfd(0, rustix::event::EventfdFlags::NONBLOCK)
+                .expect("a fresh nonblocking eventfd"),
+        );
         let control = control_with_publish_wait(AckPolicy::DiskAndRam, Duration::from_millis(10));
         let (mut producer, _consumer) = ring::<TestEvent>(8);
         let _publisher =

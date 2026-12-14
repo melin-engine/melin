@@ -295,11 +295,7 @@ impl UringTransport {
         arm_tcp_quickack(tcp_fd);
 
         // Pin io-wq workers to core 0.
-        {
-            let mut cpuset: libc::cpu_set_t = unsafe { std::mem::zeroed() };
-            unsafe { libc::CPU_SET(0, &mut cpuset) };
-            let _ = ring.submitter().register_iowq_aff(&cpuset);
-        }
+        super::pin_iowq_workers_to_core0(&ring);
 
         let mut recv_pool: Vec<u8> = vec![0u8; NUM_RECV_BUFFERS as usize * RECV_BUF_SIZE];
         let pool_ptr = recv_pool.as_mut_ptr();

@@ -18,6 +18,11 @@ path = "src/lib.rs"
 [dependencies]
 base64 = { workspace = true }
 libc = { workspace = true }
+# Safe wrappers for the affinity syscalls (`CpuSet`, `sched_setaffinity`,
+# `sched_getaffinity`), so `affinity.rs` holds no `unsafe` for its mask
+# handling; the scheduling-policy syscalls rustix does not wrap stay on
+# libc. The version floor lives in the workspace dependency.
+rustix = { workspace = true, features = ["thread"] }
 tracing = { workspace = true }
 
 [dev-dependencies]

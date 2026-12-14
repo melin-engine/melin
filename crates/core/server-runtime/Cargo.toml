@@ -70,6 +70,10 @@ libc = { workspace = true }
 # thread makes no syscall per nonce; the kernel paths call getrandom.
 rand = { workspace = true, optional = true }
 rustc-hash = "2"
+# Safe `eventfd` creation handing back an `OwnedFd` directly, so the
+# reader's wakeup descriptor never needs an unsafe ownership transfer.
+# The version floor lives in the workspace dependency.
+rustix = { workspace = true, features = ["event"] }
 tracing = { workspace = true }
 # In every build, not only with `dpdk`: `ServerConfig` flattens the
 # `--dpdk-*` flags from it (`clap`), and the node's command line is the

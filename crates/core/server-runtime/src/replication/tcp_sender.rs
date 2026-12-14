@@ -883,11 +883,7 @@ fn live_stream_uring(
         .map_err(|e| io::Error::other(format!("io_uring register_files: {e}")))?;
 
     // Pin io-wq workers to core 0 (keep them off pipeline cores).
-    {
-        let mut cpuset: libc::cpu_set_t = unsafe { std::mem::zeroed() };
-        unsafe { libc::CPU_SET(0, &mut cpuset) };
-        let _ = ring.submitter().register_iowq_aff(&cpuset);
-    }
+    super::pin_iowq_workers_to_core0(&ring);
 
     // Ring, both kernel-visible buffers, and the in-flight count live
     // in the quiescing guard from here on: every exit below (shutdown,

@@ -1,6 +1,8 @@
 //! CPU core pinning and real-time scheduling for pipeline threads.
 //!
-//! Uses `sched_setaffinity` and `sched_setscheduler` directly via libc.
+//! Affinity masks go through rustix's safe `CpuSet` / `sched_setaffinity` /
+//! `sched_getaffinity` wrappers, so the mask handling holds no `unsafe`;
+//! the scheduling-policy syscalls stay on libc, which rustix does not wrap.
 //! Pinning each pipeline thread to a dedicated core eliminates involuntary
 //! context switches and keeps hot data in L1/L2 cache, reducing p99/p99.9
 //! latency jitter from ~5-20µs per core migration to near zero.
@@ -43,6 +45,13 @@
 //! callers (e.g. the bench progress thread that pins to core 0 on
 //! purpose to stay off the bench cores) keep the old semantics.
 
+use rustix::thread::{CpuSet, sched_getaffinity, sched_setaffinity};
+
+/// The highest core ID the mask type can name: the bound both pin paths
+/// validate against, taken from the mask type so the two cannot drift
+/// from it.
+const MAX_CPUS: usize = CpuSet::MAX_CPU;
+
 /// The process's home mask — the CPU set an unpinned thread runs on.
 ///
 /// The calling thread's affinity at capture, less the isolated CPUs (see
@@ -53,9 +62,9 @@
 /// housekeeping CPU.
 ///
 /// A `OnceLock` because it is written once and read from threads that may
-/// start concurrently; `cpu_set_t` because it is what the affinity
+/// start concurrently; `CpuSet` because it is what the affinity
 /// syscalls take, so applying it converts nothing.
-static HOME_MASK: std::sync::OnceLock<Option<libc::cpu_set_t>> = std::sync::OnceLock::new();
+static HOME_MASK: std::sync::OnceLock<Option<CpuSet>> = std::sync::OnceLock::new();
 
 /// Record the calling thread's CPU mask, less the isolated CPUs, as the
 /// process's home mask, unless one is already recorded; then move the
@@ -99,7 +108,7 @@ pub fn capture_home_mask() {
 }
 
 /// The home mask, captured from the calling thread on first use.
-fn home_mask() -> Option<libc::cpu_set_t> {
+fn home_mask() -> Option<CpuSet> {
     *HOME_MASK.get_or_init(|| match current_mask() {
         Ok(mask) => Some(home_from(&mask, &isolated_cpu_list())),
         Err(e) => {
@@ -115,7 +124,7 @@ fn home_mask() -> Option<libc::cpu_set_t> {
 /// The home mask a startup mask makes, given the kernel's isolated-CPU
 /// list: the startup mask without the isolated CPUs, or the whole startup
 /// mask, with a warning, when it holds nothing else.
-fn home_from(startup: &libc::cpu_set_t, isolated: &str) -> libc::cpu_set_t {
+fn home_from(startup: &CpuSet, isolated: &str) -> CpuSet {
     match without_isolated(startup, isolated) {
         Some(home) => home,
         None => {
@@ -132,30 +141,30 @@ fn home_from(startup: &libc::cpu_set_t, isolated: &str) -> libc::cpu_set_t {
 
 /// `mask` without the CPUs in `isolated` (a Linux CPU list, as in
 /// `/sys/devices/system/cpu/isolated`), or `None` when that leaves no CPU.
-fn without_isolated(mask: &libc::cpu_set_t, isolated: &str) -> Option<libc::cpu_set_t> {
+fn without_isolated(mask: &CpuSet, isolated: &str) -> Option<CpuSet> {
     let mut kept = *mask;
     for cpu in cpus_of(mask) {
         if cpu_list_contains(isolated, cpu) {
-            unsafe { libc::CPU_CLR(cpu, &mut kept) };
+            kept.unset(cpu);
         }
     }
     (count(&kept) > 0).then_some(kept)
 }
 
 /// The CPUs in both masks.
-fn intersection(a: &libc::cpu_set_t, b: &libc::cpu_set_t) -> libc::cpu_set_t {
+fn intersection(a: &CpuSet, b: &CpuSet) -> CpuSet {
     let mut both = *a;
     for cpu in cpus_of(a) {
-        if !unsafe { libc::CPU_ISSET(cpu, b) } {
-            unsafe { libc::CPU_CLR(cpu, &mut both) };
+        if !b.is_set(cpu) {
+            both.unset(cpu);
         }
     }
     both
 }
 
 /// The CPUs in a mask, in ascending order.
-fn cpus_of(mask: &libc::cpu_set_t) -> impl Iterator<Item = usize> + '_ {
-    (0..libc::CPU_SETSIZE as usize).filter(move |&cpu| unsafe { libc::CPU_ISSET(cpu, mask) })
+fn cpus_of(mask: &CpuSet) -> impl Iterator<Item = usize> + '_ {
+    (0..CpuSet::MAX_CPU).filter(move |&cpu| mask.is_set(cpu))
 }
 
 /// The lowest CPU the calling thread may run on: one it is already
@@ -170,52 +179,35 @@ pub fn first_allowed_cpu() -> Option<usize> {
 }
 
 /// How many CPUs a mask holds.
-fn count(mask: &libc::cpu_set_t) -> usize {
+fn count(mask: &CpuSet) -> usize {
     cpus_of(mask).count()
 }
 
 /// The calling thread's affinity mask.
-fn current_mask() -> Result<libc::cpu_set_t, String> {
-    unsafe {
-        let mut mask: libc::cpu_set_t = std::mem::zeroed();
-        if libc::sched_getaffinity(0, std::mem::size_of::<libc::cpu_set_t>(), &mut mask) != 0 {
-            return Err(format!(
-                "sched_getaffinity failed: {}",
-                std::io::Error::last_os_error()
-            ));
-        }
-        Ok(mask)
-    }
+fn current_mask() -> Result<CpuSet, String> {
+    // `None` names the calling thread, as the `0` of the libc call did.
+    sched_getaffinity(None).map_err(|e| format!("sched_getaffinity failed: {e}"))
 }
 
 /// Every CPU the mask type can name; the kernel ignores the bits of CPUs
 /// the machine does not have.
-fn all_cpus() -> libc::cpu_set_t {
-    unsafe {
-        let mut set: libc::cpu_set_t = std::mem::zeroed();
-        for i in 0..libc::CPU_SETSIZE as usize {
-            libc::CPU_SET(i, &mut set);
-        }
-        set
+fn all_cpus() -> CpuSet {
+    let mut set = CpuSet::new();
+    for i in 0..CpuSet::MAX_CPU {
+        set.set(i);
     }
+    set
 }
 
 /// Set the calling thread's affinity mask. `what` names the caller in the
 /// error.
-fn set_mask(mask: &libc::cpu_set_t, what: &str) -> Result<(), String> {
-    let ret = unsafe { libc::sched_setaffinity(0, std::mem::size_of::<libc::cpu_set_t>(), mask) };
-    if ret != 0 {
-        return Err(format!(
-            "sched_setaffinity ({what}) failed: {}",
-            std::io::Error::last_os_error()
-        ));
-    }
-    Ok(())
+fn set_mask(mask: &CpuSet, what: &str) -> Result<(), String> {
+    sched_setaffinity(None, mask).map_err(|e| format!("sched_setaffinity ({what}) failed: {e}"))
 }
 
 /// Every housekeeping CPU the mask type can name: [`all_cpus`] without the
 /// isolated ones, for the same reason the home mask leaves them out.
-fn housekeeping_cpus() -> libc::cpu_set_t {
+fn housekeeping_cpus() -> CpuSet {
     home_from(&all_cpus(), &isolated_cpu_list())
 }
 
@@ -275,31 +267,13 @@ pub fn pin_to_core(core_id: usize) -> Result<usize, String> {
     // Record the home mask before the first change to any thread's
     // placement, if startup did not already.
     home_mask();
-    // cpu_set_t supports up to 1024 CPUs on Linux. Validate before
-    // calling CPU_SET to avoid a panic in the libc wrapper.
-    const MAX_CPUS: usize = 1024;
     if core_id >= MAX_CPUS {
         return Err(format!("core_id {core_id} exceeds maximum ({MAX_CPUS})"));
     }
 
-    unsafe {
-        let mut set: libc::cpu_set_t = std::mem::zeroed();
-        libc::CPU_ZERO(&mut set);
-        libc::CPU_SET(core_id, &mut set);
-
-        let ret = libc::sched_setaffinity(
-            0, // 0 = calling thread
-            std::mem::size_of::<libc::cpu_set_t>(),
-            &set,
-        );
-
-        if ret != 0 {
-            return Err(format!(
-                "sched_setaffinity failed for core {core_id}: {}",
-                std::io::Error::last_os_error()
-            ));
-        }
-    }
+    let mut set = CpuSet::new();
+    set.set(core_id);
+    set_mask(&set, &format!("core {core_id}"))?;
 
     // Real-time priority (SCHED_FIFO) is safe ONLY on isolated cores. On a
     // shared core a busy-spinning RT thread starves every SCHED_OTHER thread
@@ -416,11 +390,11 @@ pub fn pin_thread(name: &str, core: usize) {
 /// partly, which is how pipeline threads came to start on a core a
 /// real-time thread held.
 struct SchedContext {
-    mask: libc::cpu_set_t,
+    mask: CpuSet,
     /// The CPU the thread was running on, when the kernel could say. A
     /// mask alone does not say where a thread is, and the handover in
     /// [`prepare_child_context`] moves it — see [`restore_context`].
-    /// `usize` because it indexes a `cpu_set_t`.
+    /// `usize` because it indexes a `CpuSet`.
     cpu: Option<usize>,
     policy: libc::c_int,
     priority: libc::c_int,
@@ -429,17 +403,16 @@ struct SchedContext {
 /// Snapshot the calling thread's affinity mask, the CPU it is on,
 /// scheduling policy and priority.
 fn take_context() -> Result<SchedContext, String> {
-    unsafe {
-        let mut mask: libc::cpu_set_t = std::mem::zeroed();
-        if libc::sched_getaffinity(0, std::mem::size_of::<libc::cpu_set_t>(), &mut mask) != 0 {
-            return Err(format!(
-                "sched_getaffinity failed: {}",
-                std::io::Error::last_os_error()
-            ));
-        }
-        // -1 when the kernel cannot say; restoring then falls back to
-        // the mask alone, which is all there was before this field.
-        let cpu = usize::try_from(libc::sched_getcpu()).ok();
+    let mask = current_mask()?;
+    // The CPU and the policy stay on libc: rustix's `sched_getcpu` has
+    // no error path — it assumes the kernel can always say where a
+    // thread is — while this code treats "cannot say" as `None` and
+    // degrades to the mask alone; `sched_getscheduler` and
+    // `sched_getparam` rustix does not wrap.
+    // -1 when the kernel cannot say; restoring then falls back to
+    // the mask alone, which is all there was before this field.
+    let cpu = usize::try_from(unsafe { libc::sched_getcpu() }).ok();
+    let (policy, priority) = unsafe {
         let policy = libc::sched_getscheduler(0);
         if policy < 0 {
             return Err(format!(
@@ -454,13 +427,14 @@ fn take_context() -> Result<SchedContext, String> {
                 std::io::Error::last_os_error()
             ));
         }
-        Ok(SchedContext {
-            mask,
-            cpu,
-            policy,
-            priority: param.sched_priority,
-        })
-    }
+        (policy, param.sched_priority)
+    };
+    Ok(SchedContext {
+        mask,
+        cpu,
+        policy,
+        priority,
+    })
 }
 
 /// Put a snapshot from [`take_context`] back on the calling thread: its
@@ -476,14 +450,12 @@ fn take_context() -> Result<SchedContext, String> {
 fn restore_context(ctx: &SchedContext) -> Result<(), String> {
     // Back to the CPU first, while still at the handover's SCHED_OTHER,
     // so the thread is never real-time on the child's core.
-    if let Some(cpu) = ctx.cpu.filter(|&cpu| {
-        cpu < libc::CPU_SETSIZE as usize && unsafe { libc::CPU_ISSET(cpu, &ctx.mask) }
-    }) {
-        let only = unsafe {
-            let mut only: libc::cpu_set_t = std::mem::zeroed();
-            libc::CPU_SET(cpu, &mut only);
-            only
-        };
+    if let Some(cpu) = ctx
+        .cpu
+        .filter(|&cpu| cpu < CpuSet::MAX_CPU && ctx.mask.is_set(cpu))
+    {
+        let mut only = CpuSet::new();
+        only.set(cpu);
         if let Err(e) = set_mask(&only, "restore") {
             // The CPU went away since the snapshot (offline, or the
             // cpuset shrank). The mask below still applies; only the
@@ -508,14 +480,8 @@ fn restore_context(ctx: &SchedContext) -> Result<(), String> {
                 std::io::Error::last_os_error()
             ));
         }
-        if libc::sched_setaffinity(0, std::mem::size_of::<libc::cpu_set_t>(), &ctx.mask) != 0 {
-            return Err(format!(
-                "sched_setaffinity (restore) failed: {}",
-                std::io::Error::last_os_error()
-            ));
-        }
-        Ok(())
     }
+    set_mask(&ctx.mask, "restore")
 }
 
 /// Put the calling thread into the scheduling context a thread spawned
@@ -526,7 +492,6 @@ fn restore_context(ctx: &SchedContext) -> Result<(), String> {
 fn prepare_child_context(core: usize) -> Result<(), String> {
     // Record the home mask while this thread still has its own placement.
     home_mask();
-    const MAX_CPUS: usize = 1024;
     if core >= MAX_CPUS {
         return Err(format!("core {core} exceeds maximum ({MAX_CPUS})"));
     }
@@ -541,11 +506,8 @@ fn prepare_child_context(core: usize) -> Result<(), String> {
         // child start on this thread's core when that core is isolated.
         return set_unpinned_mask();
     }
-    let set = unsafe {
-        let mut set: libc::cpu_set_t = std::mem::zeroed();
-        libc::CPU_SET(core, &mut set);
-        set
-    };
+    let mut set = CpuSet::new();
+    set.set(core);
     set_mask(&set, "child prep")
 }
 
@@ -883,7 +845,7 @@ mod tests {
     }
 
     /// A mask as a sorted core list.
-    fn cores(set: &libc::cpu_set_t) -> Vec<usize> {
+    fn cores(set: &CpuSet) -> Vec<usize> {
         cpus_of(set).collect()
     }
 
@@ -1017,10 +979,10 @@ mod tests {
     }
 
     /// A mask holding exactly `cpus`.
-    fn mask_of(cpus: &[usize]) -> libc::cpu_set_t {
-        let mut mask: libc::cpu_set_t = unsafe { std::mem::zeroed() };
+    fn mask_of(cpus: &[usize]) -> CpuSet {
+        let mut mask = CpuSet::new();
         for &cpu in cpus {
-            unsafe { libc::CPU_SET(cpu, &mut mask) };
+            mask.set(cpu);
         }
         mask
     }
@@ -1217,5 +1179,36 @@ mod tests {
         // Malformed tokens never match (defensive parse of external data).
         assert!(!cpu_list_contains("x,2-", 2));
         assert!(!cpu_list_contains("foo", 0));
+    }
+
+    /// The mask [`current_mask`] reads through rustix is the mask the
+    /// `sched_getaffinity` syscall returns read the old way: the two must
+    /// agree on every CPU, or the conversion changed what the module sees.
+    #[test]
+    fn the_rustix_mask_read_agrees_with_the_libc_syscall() {
+        let mut raw: libc::cpu_set_t = unsafe { std::mem::zeroed() };
+        assert_eq!(
+            unsafe { libc::sched_getaffinity(0, std::mem::size_of::<libc::cpu_set_t>(), &mut raw) },
+            0,
+            "sched_getaffinity failed: {}",
+            std::io::Error::last_os_error()
+        );
+        let libc_cores = (0..libc::CPU_SETSIZE as usize)
+            .filter(|&cpu| unsafe { libc::CPU_ISSET(cpu, &raw) })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            cores(&current_mask().expect("the rustix mask read")),
+            libc_cores,
+            "the rustix and libc reads of the calling thread's mask must agree"
+        );
+    }
+
+    /// The pin paths validate core IDs against the mask type's capacity;
+    /// pin that the capacity is still the 1024 CPUs `cpu_set_t` always
+    /// named, so a rustix update cannot silently widen or narrow the
+    /// range they accept.
+    #[test]
+    fn the_mask_capacity_is_still_the_1024_cpus_cpu_set_t_named() {
+        assert_eq!(CpuSet::MAX_CPU, 1024);
     }
 }

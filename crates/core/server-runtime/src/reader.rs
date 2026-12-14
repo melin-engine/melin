@@ -17,7 +17,7 @@
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
-use std::os::unix::io::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::os::unix::io::{AsRawFd, OwnedFd, RawFd};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
@@ -274,20 +274,14 @@ where
 {
     let (tx, rx) = mpsc::channel();
 
-    let raw_event_fd = unsafe { libc::eventfd(0, libc::EFD_NONBLOCK) };
-    if raw_event_fd < 0 {
-        let err = std::io::Error::last_os_error();
-        return Err(std::io::Error::new(
-            err.kind(),
-            format!("uring-reader: cannot create its wakeup eventfd: {err}"),
-        ));
-    }
-
-    // SAFETY: `eventfd` returned a fresh descriptor (checked non-negative
-    // above) that nothing else owns, so transferring ownership to `OwnedFd`
-    // is sound. From here the raw number is never closed by hand — the
-    // descriptor lives exactly as long as the last `Arc` holder.
-    let event_fd = Arc::new(unsafe { OwnedFd::from_raw_fd(raw_event_fd) });
+    let event_fd = Arc::new(
+        rustix::event::eventfd(0, rustix::event::EventfdFlags::NONBLOCK).map_err(|err| {
+            std::io::Error::new(
+                err.kind(),
+                format!("uring-reader: cannot create its wakeup eventfd: {err}"),
+            )
+        })?,
+    );
     let wakeup_fd = Arc::clone(&event_fd);
     let shutdown_clone = Arc::clone(&shutdown);
     // Attached here, on this thread, which still owns the producer alone

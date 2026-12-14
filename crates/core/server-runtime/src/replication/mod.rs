@@ -229,6 +229,27 @@ impl ReplicaControlPlane {
     }
 }
 
+/// Pin a ring's io-wq workers to core 0, keeping the kernel's async
+/// workers off the pipeline cores.
+///
+/// The mask has to be a `libc::cpu_set_t` — that is what
+/// `register_iowq_aff` takes, and rustix's `CpuSet` does not expose its
+/// inner set — so this is the one affinity site that stays on libc.
+///
+/// Best-effort: the registration only fails when the kernel refuses it
+/// (no io-wq, or a mask it will not accept), and a ring whose workers
+/// keep the mask they inherited is slower, not wrong — both callers
+/// proceed either way.
+pub(super) fn pin_iowq_workers_to_core0(ring: &io_uring::IoUring) {
+    // SAFETY: every field of `cpu_set_t` is an integer, so the all-zero
+    // pattern is a valid empty set.
+    let mut cpuset: libc::cpu_set_t = unsafe { std::mem::zeroed() };
+    // SAFETY: `CPU_SET` writes one bit of a valid, in-bounds set.
+    unsafe { libc::CPU_SET(0, &mut cpuset) };
+    // Best-effort, per the function docs.
+    let _ = ring.submitter().register_iowq_aff(&cpuset);
+}
+
 /// Diagnostic: emit a `tcp_info` span at debug level describing the
 /// kernel's view of the socket (rtt, cwnd, retrans, unacked, rcv_space,
 /// rto). Guarded internally with `tracing::enabled!` so the

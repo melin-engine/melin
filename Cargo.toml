@@ -78,6 +78,12 @@ clap = { version = "4", features = ["derive"] }
 ed25519-dalek = "3"
 libc = "0.2"
 rand = "0.10"
+# Safe syscall wrappers; each crate adds the features it uses — `fs`
+# (journal), `thread` (app), `event` (server-runtime). At least 1.1.6,
+# which fixes RUSTSEC-2026-0486 (the xattr functions, which no Melin
+# code calls), so a consumer of any published crate cannot resolve an
+# unsound version through one of them.
+rustix = "1.1.6"
 # Userspace TCP/IP stack for `melin-dpdk`, the only user. Declared here
 # rather than in that crate so its dependency (behind `dpdk-sys`) and its
 # dev-dependency (the stack logic its tests run without libdpdk) share one
